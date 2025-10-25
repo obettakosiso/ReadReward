@@ -1,0 +1,347 @@
+# ReadReward - Decentralized Book Club & Reading Incentive System 📚✨
+
+A blockchain-based reading incentive platform built on the Stacks blockchain that rewards readers for completing books and building consistent reading habits through tokenized rewards and achievement tracking.
+
+## Overview
+
+ReadReward transforms reading into a rewarding experience by allowing users to log completed books, earn Knowledge Points, and build reading streaks. The protocol uses STX payments and fungible token rewards to create a sustainable reading economy that motivates consistent literary engagement.
+
+## Key Features
+
+- **Book Completion Logging**: Pay a fee to log finished books and earn Knowledge Points
+- **Reading Streak Tracking**: Automatic streak calculation based on reading consistency
+- **Genre Classification**: Categorize books by genre for personalized tracking
+- **Knowledge Points Economy**: Fungible tokens earned per book completion
+- **Scholar Badge System**: Achievement milestone for dedicated readers
+- **Community Treasury**: Collective fund for book club activities
+- **Moderator Controls**: Library management and fee configuration
+
+## Token Economics
+
+- **Knowledge Points**: Fungible token earned 1:1 with STX spent on book logging
+- **Entry Fee**: 600,000 micro-STX (0.6 STX) per book completion (configurable)
+- **Scholar Pages Needed**: 50 books for scholar status
+- **Knowledge Multiplier**: 14x multiplier for scholar badge calculations
+- **Reading Session Window**: 288 blocks (~48 hours) to maintain streak
+
+## Smart Contract Functions
+
+### Public Functions
+
+#### `finish-book`
+```clarity
+(finish-book (price uint) (genre (optional (string-ascii 64))))
+```
+Log a completed book by paying the entry fee. Mints equivalent Knowledge Points.
+
+**Parameters:**
+- `price`: Amount of micro-STX to pay (minimum 600,000)
+- `genre`: Optional book genre (e.g., "fiction", "biography", "sci-fi", "self-help")
+
+**Returns:** `(ok true)` on success
+
+**Effects:**
+- Transfers STX to contract treasury
+- Mints Knowledge Points tokens
+- Updates reader profile and streak
+- Creates completion record
+- Increments reader count for first-time readers
+
+**Example:**
+```clarity
+(contract-call? .readreward finish-book u600000 (some "fantasy"))
+```
+
+---
+
+#### `update-entry-fee`
+```clarity
+(update-entry-fee (new-fee uint))
+```
+Adjust the minimum STX fee required per book completion.
+
+**Parameters:**
+- `new-fee`: New minimum fee in micro-STX
+
+**Requirements:**
+- Caller must be the library moderator
+- Fee must be greater than zero
+
+**Returns:** `(ok true)` on success
+
+---
+
+#### `toggle-library`
+```clarity
+(toggle-library)
+```
+Enable or disable the reading protocol (emergency pause mechanism).
+
+**Requirements:**
+- Caller must be the library moderator
+
+**Returns:** `(ok true)` on success
+
+**Use Cases:**
+- Maintenance periods
+- Emergency situations
+- Protocol upgrades
+
+---
+
+#### `withdraw-treasury`
+```clarity
+(withdraw-treasury (amount uint))
+```
+Withdraw STX from the library treasury.
+
+**Parameters:**
+- `amount`: Amount to withdraw in micro-STX
+
+**Requirements:**
+- Caller must be the library moderator
+- Amount must be greater than zero
+
+**Returns:** `(ok true)` on success
+
+**Note:** Treasury funds can be used for:
+- Book club events
+- Author appearances
+- Community book purchases
+- Prize distributions
+
+---
+
+### Read-Only Functions
+
+#### `get-reader-profile`
+```clarity
+(get-reader-profile (bookworm principal))
+```
+Retrieve complete reading profile for a user.
+
+**Returns:**
+```clarity
+{
+  books-purchased: uint,        // Total STX spent on book logging
+  total-books-read: uint,       // Number of books completed
+  last-reading-block: uint,     // Block height of last completion
+  scholar-badge-earned: bool,   // Scholar achievement status
+  reading-streak: uint          // Current consecutive reading streak
+}
+```
+
+**Example:**
+```clarity
+(contract-call? .readreward get-reader-profile 'SP2ABC...)
+;; Returns: (ok {books-purchased: u1800000, total-books-read: u3, ...})
+```
+
+---
+
+#### `get-book-record`
+```clarity
+(get-book-record (id uint))
+```
+Retrieve details of a specific book completion record.
+
+**Parameters:**
+- `id`: The reading log ID number
+
+**Returns:**
+```clarity
+{
+  reader: principal,           // Who logged the book
+  purchase-price: uint,        // Amount paid to log
+  finished-at: uint,          // Block height of completion
+  certificate-num: uint,      // Certificate/record number
+  book-genre: (optional string) // Genre classification
+}
+```
+
+**Example:**
+```clarity
+(contract-call? .readreward get-book-record u5)
+;; Returns details of the 6th book logged (0-indexed)
+```
+
+---
+
+#### `library-statistics`
+```clarity
+(library-statistics)
+```
+Get overall protocol statistics and status.
+
+**Returns:**
+```clarity
+{
+  total-treasury: uint,    // Total STX in treasury
+  reader-base: uint,       // Number of unique readers
+  base-fee: uint,         // Current entry fee
+  library-status: bool,   // true = open, false = closed
+  books-logged: uint      // Total books recorded
+}
+```
+
+**Example:**
+```clarity
+(contract-call? .readreward library-statistics)
+;; Returns: (ok {total-treasury: u12000000, reader-base: u47, ...})
+```
+
+---
+
+## Constants & Configuration
+
+| Constant | Value | Description |
+|----------|-------|-------------|
+| `entry-fee` | 600,000 | Default fee per book (0.6 STX) |
+| `scholar-pages-needed` | 50 | Books required for scholar badge |
+| `knowledge-multiplier` | 14 | Multiplier for future scholar rewards |
+| `reading-session-blocks` | 288 | Max blocks between reads to maintain streak (~48 hours) |
+
+## Reading Streak System
+
+The reading streak tracks consecutive book completions:
+
+- **Active Streak**: Complete another book within 288 blocks (~48 hours)
+- **Broken Streak**: Wait longer than 288 blocks, streak resets to 1
+- **Streak Counter**: Increments with each on-time completion
+
+**Example Timeline:**
+```
+Book 1: Block 1000 → Streak: 1
+Book 2: Block 1200 → Streak: 2 (within 288 blocks)
+Book 3: Block 1500 → Streak: 1 (gap > 288 blocks, resets)
+```
+
+## Error Codes
+
+| Code | Name | Description |
+|------|------|-------------|
+| u700 | ERR-NOT-MODERATOR | Caller is not the library moderator |
+| u701 | ERR-PAYMENT-LOW | Payment below minimum entry fee |
+| u702 | ERR-RESTRICTED | Action restricted or unauthorized |
+| u703 | ERR-SCHOLAR-CLAIMED | Scholar badge already earned |
+| u704 | ERR-WRONG-READER | Reader mismatch error |
+| u705 | ERR-LIBRARY-CLOSED | Protocol is currently paused |
+| u706 | ERR-PROCESS-ERROR | General processing error |
+| u707 | ERR-PAGES-INSUFFICIENT | Not enough books for requirement |
+| u708 | ERR-CERT-PROBLEM | Certificate issuance problem |
+| u709 | ERR-READER-UNKNOWN | Reader profile not found |
+| u710 | ERR-EMPTY-ENTRY | Zero amount not allowed |
+
+## Usage Examples
+
+### For Readers
+
+```clarity
+;; Complete your first book - Fiction
+(contract-call? .readreward finish-book u600000 (some "fiction"))
+
+;; Log a non-fiction book with higher voluntary payment
+(contract-call? .readreward finish-book u1000000 (some "biography"))
+
+;; Check your reading profile
+(contract-call? .readreward get-reader-profile tx-sender)
+;; Response: {books-purchased: u1600000, total-books-read: u2, reading-streak: u2, ...}
+
+;; View protocol statistics
+(contract-call? .readreward library-statistics)
+```
+
+### For Moderators
+
+```clarity
+;; Adjust entry fee to 0.5 STX
+(contract-call? .readreward update-entry-fee u500000)
+
+;; Pause the library for maintenance
+(contract-call? .readreward toggle-library)
+
+;; Withdraw funds for book club event
+(contract-call? .readreward withdraw-treasury u5000000)
+
+;; Re-open the library
+(contract-call? .readreward toggle-library)
+```
+
+## Book Genre Examples
+
+Popular genre classifications to use:
+
+- **Fiction**: `"fiction"`, `"literary-fiction"`, `"historical-fiction"`
+- **Non-Fiction**: `"biography"`, `"memoir"`, `"self-help"`, `"business"`
+- **Genre Fiction**: `"mystery"`, `"thriller"`, `"romance"`, `"sci-fi"`, `"fantasy"`
+- **Academic**: `"philosophy"`, `"science"`, `"history"`, `"economics"`
+- **Other**: `"poetry"`, `"graphic-novel"`, `"short-stories"`
+
+## Use Cases
+
+### Personal Reading Tracker
+Track your reading journey and earn rewards for every book completed.
+
+### Book Club Integration
+- Collective treasury for group purchases
+- Track member reading progress
+- Organize reading challenges
+
+### Reading Challenges
+- "50 Books in a Year" milestone tracking
+- Genre diversity challenges
+- Streak competitions
+
+### Educational Institutions
+- Student reading incentive programs
+- Reading comprehension tracking
+- Literature course integration
+
+## Security Considerations
+
+- All reader funds are held in the contract treasury
+- Only the moderator can withdraw funds or modify fees
+- The `library-open` flag provides emergency pause capability
+- Token minting is 1:1 with STX payments (no inflation risk)
+- Reader profiles are immutable except through contract functions
+
+## Development
+
+### Prerequisites
+- Clarinet CLI
+- Stacks blockchain node (testnet/mainnet)
+- Basic understanding of Clarity smart contracts
+
+### Testing
+```bash
+# Check contract syntax
+clarinet check
+
+# Run test suite
+clarinet test
+
+# Start local devnet
+clarinet integrate
+```
+
+### Deployment
+
+```bash
+# Deploy to testnet
+clarinet deploy --testnet
+
+# Deploy to mainnet
+clarinet deploy --mainnet
+```
+
+## Future Enhancements
+
+- [ ] NFT reading certificates for milestone achievements
+- [ ] Book recommendation algorithm based on genre preferences
+- [ ] Social features (reading clubs, discussion forums)
+- [ ] Integration with ISBN/book metadata APIs
+- [ ] Automated streak bonus rewards
+- [ ] Reading challenge competitions with prize pools
+- [ ] Author verification and direct support features
+- [ ] Multi-language book logging
+- [ ] Reading speed tracking and analytics
